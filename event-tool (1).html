@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>イベント走行 記録ツール</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mut:#666;--bd:#ccc;--ac:#0a64d8;--ok:#0a7a2f;--ng:#c0261b}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--fg:#eee;--mut:#999;--bd:#444;--ac:#4c9bff;--ok:#4fd37d;--ng:#ff6b5e}}
+*{box-sizing:border-box}
+body{margin:0;padding:10px max(10px,env(safe-area-inset-right)) 40px max(10px,env(safe-area-inset-left));background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,"Hiragino Sans",sans-serif}
+#hd{font-size:15px;color:var(--mut)}
+#msg{font-size:26px;font-weight:bold;margin:8px 0;word-break:break-word;min-height:2.4em}
+#heard,#err{font-size:14px;color:var(--mut);word-break:break-all}#err{color:var(--ng)}
+#lst,#cur{font-size:17px;margin:6px 0}
+.row{display:flex;gap:6px}.row>button{flex:1}
+button{min-height:52px;font-size:18px;border:1px solid var(--ac);background:transparent;color:var(--ac);border-radius:10px;margin:3px 0}
+select{width:100%;min-height:52px;font-size:18px;border:1px solid var(--ac);border-radius:10px;background:var(--bg);color:var(--fg);padding:0 8px}
+input[type=text],textarea{width:100%;min-height:44px;font-size:16px;padding:6px 8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--bd);padding:3px 4px;text-align:left}
+details{margin:10px 0}
+#tbl details{margin:4px 0;border:1px solid var(--bd);border-radius:8px;padding:6px 8px}#tbl summary{font-size:15px}#tbl .sub{font-size:14px;color:var(--mut);margin-top:4px}
+#ov{position:fixed;inset:0;z-index:9;background:var(--ac);color:#fff;font-size:30px;font-weight:bold;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
+#ov[hidden]{display:none}
+</style></head><body>
+<div id="ov">タップして開始</div>
+<div class="row"><button id="bPrev" style="flex:0 0 56px">◀</button><select id="sel"></select><button id="bNx" style="flex:0 0 56px">▶</button></div>
+<div id="hd"></div>
+<div id="msg">準備中</div>
+<div id="state" style="font-size:14px;color:var(--ok)"></div><div id="heard"></div><div id="err"></div>
+<div id="lst"></div>
+<div id="cur"></div>
+<div class="row"><button id="bYes">はい</button><button id="bNo">違う</button><button id="bNext">次</button><button id="bUndo">取り消し</button></div>
+<div class="row"><input type="text" id="man" placeholder="手入力（曲名・ユニット・番号・ポイント）" autocomplete="off"><button id="bSend" style="flex:0 0 80px">送信</button></div>
+<details open><summary>効率ランキング（1位〜・タップで曲を表示）</summary><div id="tbl"></div></details>
+<details><summary>書き出し・設定</summary>
+<button id="bCsv">CSVを表示</button><textarea id="csv" rows="6" hidden></textarea>
+<div><label><input type="checkbox" id="beep" checked> 聞き取りの開始・終了の合図音（ポポン／ピロ）</label></div>
+<button id="bClr">このセットを空にする</button><button id="bReset">全記録を消す</button></details>
+
+<script id="logic">
+const D=[["ONLY YOUR STARS!","","トリックスター",138,""],["Stars' Ensemble!","","その他",150,""],["Kiss of Life","","アルカロイド",123,""],["Rebellion Star","","トリックスター",149,""],["歓迎☆トゥ・ウィンク雑技団","","ツウィンク",128,""],["Melody in the Dark","","あんでっど",148,""],["魅惑劇","","ばるきゅりー",119,""],["Blooming World","","まむ",122,""],["Voice of Sword","","ないつ",147,""],["終わらないシンフォニア","","ふぃーね",150,""],["Temptation Magic","","すうぃっち",128,""],["百花繚乱、あかつき夜","ひゃっかりょうらんあかつきよ","あかつき",134,""],["Joyful × Box*","","らびっつ",140,""],["天下無敵☆メテオレンジャー！","","りゅうせいたい",146,""],["THE GENESIS","","えでん",145,""],["Crazy Roulette","","くれいじーびー",148,""],["Holy Angel's Carol","","ふぃーね",140,""],["Love らびっつ Party!!","ラブラビッツパーティ","らびっつ",139,""],["Valentine いぶ's Nightmare","","あんでっど",141,""],["君印 Be Ambitious!!","きみじるしビーアンビシャス","まむ",122,""],["Silent Oath","","ないつ",121,""],["アンリミテッド☆パワー!!!!!","","りゅうせいたい",127,""],["薄紅色の約束","うすべにいろのやくそく","あかつき",141,""],["Mémoire Antique","","ばるきゅりー",126,""],["エメラルドプラネット","","すうぃっち",139,""],["TRICK with TREAT!!","","ツウィンク",148,""],["Dance in the Apocalypse","","えでん",129,""],["Infinite Star","","トリックスター",130,""],["BRAND NEW STARS!!","","しゅうねんきょく",119,""],["Rainbow Stairway","","じんあんどあきおみ",135,""],["あんさんぶる体操！！","","エイプリルフール",153,""],["BIGBANG REFLECTION!!","","トリックスター",141,""],["Walk with your smile","","しゅうねんきょく",111,""],["Grateful allegiance","","ないつ",121,""],["翼モラトリアム","","アルカロイド",130,""],["Be The Party Bee!","","くれいじーびー",126,""],["デートプランA to Z","でーとぷらんえーとぅーじー","シャッフル",142,""],["Gate of the Abyss","","あんでっど",140,""],["Knockin' Fantasy","","すうぃっち",126,""],["The Tempest Night","","ふぃーね",144,""],["Play ''Tag''","","ツウィンク",134,""],["楽園追放-Faith Conquest-","","えでん",133,""],["斬 -決意ノ刃-","ざん　けついのやいば","あかつき",143,""],["Last Lament","","ばるきゅりー",128,""],["キセキ","","えでん",146,"トリックスター"],["Love it Love it","","らびっつ",154,""],["SUPER NOVA REVOLU5TAR","すーぱーのばれぼるすたー","りゅうせいたい",136,""],["HEART→BEATER!!!!","","トリックスター",138,""],["＝EYE＝","あい","だぶるふぇいす",137,""],["Sunlit Smile!","","いぶ",135,""],["Eternal Weaving","","ばるきゅりー",128,""],["羽ばたきのフォルティシモ","","ふぃーね",141,""],["Honeycomb Summer","","くれいじーびー",146,""],["メルティ♡キッチン","","らびっつ",133,""],["Festive!","","まむ",124,""],["Living on the edge","","アルカロイド",122,""],["I \"Witch\" You A Happy Halloween!","","すうぃっち",139,""],["今宵月の館にて","こよいつきのやかたにて","ばるきゅりー",134,""],["Nightless World","","あんでっど",116,""],["ハートプリズム・シンメトリー","","ツウィンク",148,""],["祭夜絵巻","まつりよえまき","あかつき",133,""],["Midnight Butlers","","シャッフル",117,""],["Fight for Judge","","ないつ",144,""],["Sweet Sweet White Song","","シャッフル",121,""],["Milky Starry Charm","","らびっつ",141,""],["年越しあんさんぶる！！2020→2021","","としこしきょく",190,""],["彗星HALATION","","りゅうせいたい",138,""],["PARANOIA STREET","","くれいじーびー",141,""],["Fighting Dreamer","","ツウィンク",142,""],["Stippling","","だぶるふぇいす",125,""],["BREAKTHROUGH!","","トリックスター",143,""],["あかつきいろは唄","あかつきいろはうた","あかつき",119,""],["The Beast of the End","","あだむ",118,""],["Little Romance","","ないつ",153,""],["Distorted Heart","","アルカロイド",138,""],["オモイノカケラ","","すうぃっち",109,""],["DESTRUCTION ROAD","","あんでっど",133,""],["エンドレスヴィーデ","","エイプリルフール",143,""],["恋はプリマヴェーラ！","","ふぃーね",137,""],["流星花火","りゅうせいはなび","りゅうせいたい",121,""],["Walk with your smile Acoustic Ver.","","その他",178,""],["FUSIONIC STARS!!","","しゅうねんきょく",157,""],["FALLIN' LOVE=IT'S WONDERLAND","","らびっつ",152,""],["Neo Sanctuary","","ふぃーね",142,""],["指先のアリアドネ","","くれいじーびー",153,""],["1st SING-ALONG☆","ふぁーすとしんぐあろんぐ","トリックスター",131,""],["Majestic Magic","","すうぃっち",152,""],["Aisle, be with you","","シャッフル",150,"えでん"],["凱旋歌","","ばるきゅりー",142,""],["You're Speculation","","アルカロイド",130,""],["ポケットに宇宙","","まむ",148,"らびっつ"],["Mystic Fragrance","","ないつ",132,""],["Mischievous Party Time!!","","ツウィンク",142,""],["月下無双、紅の舞","げっかむそうくれないのまい","あかつき",146,""],["ムーンライトディスコ","","シャッフル",128,""],["Artistic Partisan","","アルカロイド",153,"ばるきゅりー"],["メテオ・スクランブル☆りゅうせいたい！","めておすくらんぶるりゅうせいたい","りゅうせいたい",148,""],["EXCEED","","えでん",147,""],["IMMORAL WORLD","","あんでっど",108,""],["Crossing×Heart","","トリックスター",152,"ふぃーね"],["月光奇譚","げっこうきたん","あかつき",156,""],["Magic for your “すうぃっち”","","すうぃっち",147,""],["FORBIDDEN RAIN","","あんでっど",129,""],["愉快痛快 That's alright!","","まむ",143,""],["熱血☆流星忍法帖","","りゅうせいたい",147,""],["PERFECTLY-IMPERFECT","","あかつき",146,"あんでっど"],["Noir Neige","","シャッフル",153,""],["始まりのファンタジア","","ふぃーね",142,""],["年越しあんさんぶる！！2021→2022","","としこしきょく",196,""],["Feathers of Ark","","ふぃーね",162,""],["Deep Eclipse","","えでん",158,""],["RISKY VENUS","","くれいじーびー",116,""],["青春Emergency","","りゅうせいたい",150,"ないつ"],["Finder Girl","","トリックスター",151,""],["Beliいぶ 4 leaves","びりーぶふぉーりーぶす","アルカロイド",160,""],["メイド・イン・トキメキ ♪","","らびっつ",140,""],["Sweeツウィンク Love Letter","すうぃーとうぃんくらぶれたー","ツウィンク",146,""],["Promise Swords","","ないつ",159,""],["Brilliant Smile","","すうぃっち",156,""],["LEMON SQUASH CHEERS!","","くれいじーびー",133,"ツウィンク"],["Life is so Dramatic‼︎","","その他",158,""],["Acanthe","あこんとぅ","ばるきゅりー",156,""],["Awakening Myth","","えでん",139,""],["BUKUBU NEW STARS!!","","エイプリルフール",122,""],["CHERRY HAPPY STREAM","","トリックスター",118,""],["No name yet","","だぶるふぇいす",144,""],["Miracle Dream Traveler","","ふぃーね",117,""],["パラダイム・リバーシ！","","シャッフル",139,""],["Surprising Thanks‼︎","","しゅうねんきょく",139,""],["GROWING STARRY DAYS","","りゅうせいたい",123,""],["Daydream×Reality","","トリックスター",144,""],["Noisy:Beep","","くれいじーびー",144,""],["Sustain Memories","","あんでっど",159,""],["U.S.A.","","あんでっど",151,"くれいじーびー"],["夏鳥の詩 -サマーバード-","なつどりのうた　さまーばーど","あかつき",151,""],["Hysteric Humanoid","","アルカロイド",146,""],["シュガー・スパイス方程式","","ツウィンク",142,""],["Romancing Cruise","","すうぃっち",149,""],["ハム太郎とっとこうた","","りゅうせいたい",131,"らびっつ"],["Coruscate Breeze","","ないつ",160,""],["Trap For You","","いぶ",141,""],["野うさぎマーチ♪","","らびっつ",127,""],["FIST OF SOUL","","シャッフル",153,""],["Tell Your World","","すうぃっち",156,"ツウィンク"],["VERMILION","","アルカロイド",169,""],["辻風に吹かれて","","まむ",139,""],["ハニーミルクはお好みで","","あんでっど",150,""],["Ghostic Treat House","","ふぃーね",159,""],["勇侠青春謳","ゆうきょうせいしゅんか","ばるきゅりー",160,"あかつき"],["Helter-Spider","","くれいじーびー",142,""],["礼賛歌","らいさんか","ばるきゅりー",138,""],["Heart aid Cafeteria","","シャッフル",155,""],["剣戟の舞","けんげきのまい","あかつき",132,""],["(RE)PLAY","りぷれい","えでん",141,"トリックスター"],["Have you been naughty or nice?","","シャッフル",138,""],["Ruler’s Truth","","あだむ",132,""],["年越しあんさんぶる！！2022→2023","","としこしきょく",211,""],["HELLO, NEW YEAR!","","まむ",160,""],["Welcome to the トリックスター Night☆","","トリックスター",129,""],["ハレノヒSugar Wave","","らびっつ",145,""],["スターライトパレード","","ないつ",144,"ふぃーね"],["Colors Arise","","りゅうせいたい",150,""],["Galaxy Destiny","","すうぃっち",125,""],["Melting Rouge Soul","","あだむ",164,""],["Ruby Love","","いぶ",159,""],["Article of Faith","","ないつ",137,""],["迷宮電子回廊","めいきゅうでんしかいろう","ばるきゅりー",164,""],["Eccentric Party Night!!","","ごきじん",139,""],["夜に駆ける","","アルカロイド",143,"だぶるふぇいす"],["あんさんぶるトレーニング","","シャッフル",162,""],["Turbulent Storm","","ツウィンク",150,""],["Genuine Revelation","","きゅうふぃーね",124,""],["Eccentric Party Night!! 追憶セレクションMix","えきせんとりっくぱーてぃーないとついおくせれくしょんみっくす","ごきじん",170,""],["Twilight Pentagram","","ごきじん",163,""],["Dawning Angels","","きゅうふぃーね",161,""],["One with One","","しゅうねんきょく",161,""],["Or the Beautiful Golden Drop","","ないつ",169,""],["Crazy Anthem","","くれいじーびー",158,""],["Death Game Holic","","あんでっど",143,""],["パラレルメイズ","","らびっつ",154,""],["RELAX PARADISE","","りゅうせいたい",161,""],["NA NA NA SUMMER NIGHT BeeAT","","くれいじーびー",154,""],["Bye-Bye Buddy","","だぶるふぇいす",154,""],["Crush of Judgment","","ないつ",135,""],["Dreaming Ocean","","ふぃーね",156,""],["ヒカリスペクトル","","らびっつ",167,""],["Le temps des fleurs","る・たん・で・ふるーる","ばるきゅりー",154,""],["ネビュラ","","だぶるふぇいす",158,""],["Love×me⇄monsteR","らぶみーもんすたー","ツウィンク",148,""],["Angelic Grace","","ふぃーね",166,""],["UNDYING HOLY LOVE","","アルカロイド",159,""],["祝福のLibrary","","ばるきゅりー",162,""],["ROCK ROAR","","あんでっど",150,""],["Resurrection of Soul","","あんでっど",159,""],["金色千夜夢舞台","こんじきせんやゆめぶたい","あかつき",157,""],["トゥウィンクル空中戦","","ツウィンク",138,""],["Romantic Xday!","","トリックスター",157,""],["Black Out See Saw","","アルカロイド",146,""],["僕らのステラ","","りゅうせいたい",155,""],["罪の底","","あんでっど",165,""],["Chocola-Tic After School","","すうぃっち",158,""],["絲","いと","あかつき",162,""],["幸せの歌","","トリックスター",154,""],["Absolute Perfection","","えでん",161,""],["NEW DAYBREAK","","りゅうせいたい",172,""],["We’ll be “ないつ”","","ないつ",130,""],["Luminous Crown","","ないつ",154,""],["両片思いの交差点で、君にまた逢いたくて","","エイプリルフール",140,""],["Seven Days ”Prismagic”","","すうぃっち",158,""],["SAKE OF LOVE","","アルカロイド",182,"くれいじーびー"],["イースター・カーニバル","","すうぃっち",144,""],["LIMIT BREAK DREAMERS","","しゅうねんきょく",164,""],["Ringing evil phone","","シャッフルにしゅうめ",160,""],["KEEP OUT","","えでん",167,""],["Wonderful Happiness","","ないつ",160,""],["SWINGIN' PARONIRIA","","あんでっど",139,""],["うさぎの森の音楽会","","らびっつ",149,""],["Twin Wedding Vows","","ツウィンク",135,""],["ハンズクラフト","","まむ",156,""],["麗しのナイチンゲール","","ばるきゅりー",159,""],["SunnyTrip Summer","","アルカロイド",176,""],["Psyche’s Butterfly","さいきずばたふらい","えでん",162,""],["喪失寓意 -LOST BALLADE-","そうしつぐうい　ろすとばらーど","シャッフルにしゅうめ",145,""],["Never-ending Stage!!!!","","ふぃーね",147,""],["A little bit UP!!","","すうぃっち",156,""],["UTAKATA DANCE FLOOR","","くれいじーびー",148,""],["Castle of my Heart","","ないつ",162,""],["WILDLAND SURVIVOR","","りゅうせいたい",140,""],["夜空、然りとて鵲は","よぞらしかりとてかささぎは","あかつき",129,""],["Heart Heat Beat","","りゅうせいたい",159,""],["Fairy Tale Library","","ふぃーね",158,""],["POLYPHONIC WORLD","","ツウィンク",136,""],["We Are Light","","コラボきょく",153,""],["ハロウィン・ランデブー","","まむ",162,""],["しょーがいゼッタイそーあい宣言♥","","えすぷり",167,""],["スキスキハンター♡","","えすぷり",153,""],["ワチャガナドゥ？","","トリックスター",159,""],["Savage Love Affair","","あんでっど",137,""],["ベリイ・ベリイ・スイート・ホワイト♡","","えすぷり",124,""],["Unstoppable Love!","","トリックスター",153,""],["JUMPIN' LUCK BEAT","","らびっつ",154,""],["Foolish Alien","","くれいじーびー",142,""],["天翔KAGETSU","","あかつき",164,""],["百花繚乱、あかつき夜（2025 ver.）","ひゃっかりょうらんあかつきやにせんにじゅーごばーじょん","あかつき",146,""],["聖少年遊戯","","ばるきゅりー",142,""],["星の鳴動響きし時に","","ばるきゅりー",162,""],["Across the universe","","アルカロイド",163,""],["Heart Collector","","ないつ",165,""],["瞬きSign☆","","その他",157,""],["フュージョン","","コラボきょく",138,""],["KING","","くれいじーびー",136,""],["フラジール","","アルカロイド",126,""],["B100d Hunter","びーひゃくでぃーはんたー","コラボきょく",141,""],["Wish upon a MUSIC!!","","すうぃっち",162,""],["セツナDrops","","その他",144,""],["堕天使たちの晩餐会","","シャッフルにしゅうめ",144,""],["Be My Princess♡","びーまいぷりんせす","えすぷり",158,""],["円環のRefraction","えんかんのりふれくしょん","えでん",151,""],["LOCK YOUR GAZE","","その他",120,""],["BRIGHTEST STARS!!","","しゅうねんきょく",137,""],["CELEBRATE!!","","トリックスター",156,""],["僕のウィーク・ポイント","","シャッフル",142,""],["RAINBOW CIRCUS","","ふぃーね",132,""],["セイクリッド ルイン","","コラボきょく",139,""],["switching Journey","","すうぃっち",153,""],["Graceful Punishment","","とうひょうきょく",139,""],["ハニートラップ・マリアージュ","","くれいじーびー",159,""],["ないつ the Phantom Thief","","ないつ",136,""],["来来☆ツウィンクイリュージョン","らいらいつうぃんくいりゅーじょん","ツウィンク",132,""],["Deep into you","","とうひょうきょく",138,""],["Wanderlust Sailing","","あんでっど",136,""],["君恋志願","","シャッフルにしゅうめ",153,""],["らびゅ&ピース伝説","","とうひょうきょく",159,""],["夢ノ咲りゅうせいたい歌","","りゅうせいたい",143,""],["RaRaRa＊Station!","めらんこりーをかけぬけろ","らびっつ",166,""],["Ai☆$!!","あいどる","とうひょうきょく",143,""],["メランコリーを駆け抜けろ♥","","えすぷり",143,""],["とぅうぃんくる Star Beat☆","とうぃんくるすたーびーと","ツウィンク",141,""],["LOUDEST BUGS","","あかつき",142,""],["It's (k)not lov?","","とうひょうきょく",153,""],["Dream Collection","","らびっつ",122,""],["RISE STAR'S SPIRITS","","コラボきょく",168,""],["大いなる愛の前に全ては巡り来る","","えでん",155,""],["それは残像の消失点","","とうひょうきょく",150,""],["クマクマレスQ","","シャッフルにしゅうめ",149,""],["ハナニナレ！","","じんあんどあきおみ",132,""],["OVERFLOW LIGHT UP!!!!!","","りゅうせいたい",147,""],["催花雨の片道切符","さいかうのかたみちきっぷ","とうひょうきょく",148,""],["幸福論","","ばるきゅりー",161,""],["Darkness 4","","あんでっど",116,""],["Musica Vita! -ムジカ・ヴィータ-","","ふぃーね",149,""],["Fight Is Only Fate","","とうひょうきょく",150,""],["コトノハカンタービレ","","アルカロイド",136,""],["朧","おぼろ","コラボきょく",124,""],["BRIGHTEST STARS!!（Megasphere ver.）","ぶらいてすとすたーずめがすふぃあばーじょん","その他",141,""],["プロローグのそのあとへ","","エイプリルフール",134,""],["Light on the Orbit","","まむ",151,""],["Dear World","","めろーでぃあーす",152,""],["BUBBLE GUM DANCE","","めろーでぃあーす",140,""],["炎纏焰踊千変万火","えんてんえんようせんぺんばんか","あかつき",156,""],["ペルソナアビス","","エイプリルフール",149,""],["Secret Masquerade","","ないつ",153,""],["虹色のSeasons","","トリックスター",143,""],["ONLY YOUR STARS!（10th Mix）","おんりーゆあすたーずてんすみっくす","その他",143,""],["CALL YOUR NAME!!","","しゅうねんきょく",158,""],["CIVIL WAR","","くれいじーびー",151,"あかつき"],["RED GARDEN","","ふぃーね",166,""],["ソロメドレー第1弾","","ソロメドレー",164,""],["Unbalanced Triangle","","ないつ",150,"トリックスター"],["EMBRACE","","えでん",151,""],["Mellow Addiction","","めろーでぃあーす",132,""],["The・プリティカルパレード♪","","えすぷり",153,"らびっつ"],["SPLASHING WHIRLPOOL!!","","ツウィンク",160,""],["ソロメドレー第2弾","","ソロメドレー",159,""],["Stranger’s Sun","","ばるきゅりー",149,"めろーでぃあーす"],["BREAK THE NORM","","りゅうせいたい",157,""],["Secret of Metropolis","","だぶるふぇいす",119,""],["E.V.O.L.U.T.I.O.N.","えぼりゅーしょん","すうぃっち",144,"アルカロイド"],["RAMBLING MOON","","あんでっど",155,""],["ソロメドレー第3弾","","ソロメドレー",161,""],["狂怪ノ怨黙-キョウカイノエンモク-","","まむ",152,"ふぃーね"],["Nightmare Syndrome♡","","えすぷり",160,""],["ラスト・ページ","","まむ",142,""],["GET THE WIN","","ツウィンク",162,"りゅうせいたい"],["HAO♡RABI","はおらび","らびっつ",162,""]];
+const ALIAS={'トリックスター':['Trickstar'],'アルカロイド':['ALKALOID'],'ツウィンク':['2wink','ツーウィンク','2ウィンク'],'あんでっど':['UNDEAD'],
+'ばるきゅりー':['Valkyrie','ヴァルキリー','バルキリー','ヴァルキュリー','バルキュリー'],'ないつ':['Knights'],'らびっつ':['Ra*bits'],'すうぃっち':['Switch'],
+'くれいじーびー':['Crazy:B','クレイジーB'],'あかつき':['紅月'],'ふぃーね':['fine'],'りゅうせいたい':['流星隊'],'えでん':['Eden'],'あだむ':['Adam'],
+'いぶ':['Eve','イヴ'],'まむ':['MaM'],'だぶるふぇいす':['Double Face'],'めろーでぃあーす':['MELLOW DEAR US','メロウディアス']};
+const norm=s=>(s||'').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/[\s!?,.'"~:*&=\/()\[\]\-_・☆★♡♥、。！？「」『』“”‘’〜]/g,'');
+const S=D.map((d,i)=>({i,t:d[0],r:d[1],u:d[2],s:d[3],u2:d[4]||'',k:norm(d[0]),kr:norm(d[1])}));
+const UN=[...new Set(S.flatMap(s=>[s.u,s.u2]).filter(Boolean))].map(u=>({u,keys:[norm(u),...(ALIAS[u]||[]).map(norm)]}));
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);
+ for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const near=(a,b)=>{const L=Math.max(a.length,b.length);return !!a&&!!b&&L>=4&&lev(a,b)<=Math.floor(L*0.25)};
+function find(q,used){
+ const n=norm(q);if(!n)return null;const free=s=>!used.has(s.i);
+ const un=us=>({type:'unit',name:us.map(x=>x.u).join('・'),list:S.filter(s=>us.some(x=>x.u===s.u||x.u===s.u2)&&free(s))});
+ let us=UN.filter(x=>x.keys.some(k=>k===n||(n.length>=3&&k.startsWith(n))));
+ if(us.length)return un(us);
+ const ex=S.filter(s=>free(s)&&(s.k===n||(s.kr&&s.kr===n)));
+ if(ex.length)return{type:'song',list:ex};
+ if(n.length>=2){
+  const pt=S.filter(s=>free(s)&&(s.k.includes(n)||(s.kr&&s.kr.includes(n))||(n.length>=4&&s.k.length>=4&&n.includes(s.k))));
+  if(pt.length)return{type:'song',list:pt};
+  us=UN.filter(x=>x.keys.some(k=>k.includes(n)||(k.length>=4&&n.includes(k))));
+  if(us.length)return un(us)}
+ us=UN.filter(x=>x.keys.some(k=>near(k,n)));if(us.length)return un(us);
+ const fz=S.filter(s=>free(s)&&(near(s.k,n)||near(s.kr,n))).map(s=>({s,d:Math.min(lev(s.k,n),s.kr?lev(s.kr,n):99)})).sort((a,b)=>a.d-b.d).slice(0,5);
+ if(fz.length)return{type:'song',list:fz.map(x=>x.s)};
+ return null}
+const KD={'〇':0,'零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
+function parsePt(text){
+ let s=(text||'').normalize('NFKC').replace(/[,\s]|ポイント|pt|点/gi,'').replace(/[〇零一二三四五六七八九]/g,c=>KD[c]);
+ if(!s||/[^\d万千百十]/.test(s))return null;
+ const small=t=>{let n=0;for(const [u,m] of [['千',1000],['百',100],['十',10]]){const i=t.indexOf(u);if(i>=0){const d=t.slice(0,i);n+=(d===''?1:+d)*m;t=t.slice(i+1)}}return t===''?n:(/^\d+$/.test(t)?n+ +t:NaN)};
+ let v;const i=s.indexOf('万');
+ if(i>=0){const a=s.slice(0,i),b=s.slice(i+1);v=(a===''?1:small(a))*10000+(b===''?0:small(b))}else v=small(s);
+ return Number.isFinite(v)&&v>=0&&v<10000000?v:null}
+const NW={'いち':1,'1':1,'ワン':1,'に':2,'2':2,'ツー':2,'さん':3,'3':3,'スリー':3,'よん':4,'し':4,'4':4,'フォー':4,'ご':5,'5':5,'ファイブ':5};
+function pickNum(al){for(const a of al){let t=a.normalize('NFKC').replace(/\s/g,'').replace(/(ばんめ|ばん|番目|番|目)$/,'').replace(/[一二三四五]/g,c=>'一二三四五'.indexOf(c)+1);
+ const h=norm(t);for(const k in NW)if(norm(k)===h)return NW[k];if(/^[1-5]$/.test(t))return +t}return null}
+const YES=/^(はい|ハイ|yes|うん|ええ|そう|オッケー|ok)/i,NO=/(違|ちが|チガ|いいえ|イイエ|ノー|だめ|ダメ)/i,NEXT=/(次|つぎ|ツギ|ネクスト|next)/i,UNDO=/(取り消|取消|とりけし|トリケシ|消して|けして)/i;
+function kind(al,allow){for(const a of al){const s=a.replace(/\s/g,'');if(s.length>8)continue;
+ if(allow.includes('undo')&&UNDO.test(s))return 'undo';if(allow.includes('no')&&NO.test(s))return 'no';
+ if(allow.includes('next')&&NEXT.test(s))return 'next';if(allow.includes('yes')&&YES.test(s))return 'yes'}return null}
+</script>
+
+<script id="ui">
+const $=id=>document.getElementById(id);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const CAUSE={'not-allowed':'マイクまたは音声認識が許可されていません（Safariのマイク設定、iOSの音声入力/Siri、HTTPS、ボタン操作以外からの開始の可能性）。',
+'service-not-allowed':'音声認識サービスが許可されていません。','audio-capture':'マイクを取得できません。','network':'音声認識サービスに接続できません。','unsupported':'音声認識APIがありません。'};
+const errText=e=>`${e.name||'Error'}${e.message?'（'+e.message+'）':''}：${CAUSE[e.name]||''}`;
+let st={sets:{},n:1},ph='search',cands=[],page=0,pick=null,lname='',note='',tok=0,silent=0,curRec=null,actx=null,started=false;
+try{const j=JSON.parse(localStorage.getItem('ev2')||'null');if(j&&j.sets&&j.n)st=j}catch(e){}
+const save=()=>{try{localStorage.setItem('ev2',JSON.stringify(st))}catch(e){}};
+const cur=()=>st.sets[st.n]||(st.sets[st.n]=[]);
+const isDone=s=>!!s&&s.length>=4&&s.every(x=>x.p!=null);
+{const c=cur();if(c.length&&c[c.length-1].p==null)ph='points'}
+const used=()=>new Set(Object.values(st.sets).flat().map(x=>x.i));
+const stat=songs=>{const pts=songs.reduce((a,x)=>a+(x.p||0),0),sec=songs.reduce((a,x)=>a+S[x.i].s,0);return{pts,sec,eff:pts/(sec/60)}};
+const fmt=s=>Math.floor(s/60)+'分'+String(s%60).padStart(2,'0')+'秒';
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const msg=t=>{$('msg').textContent=t};
+const langOf=s=>/[\u3040-\u30ff\u4e00-\u9fff]/.test(s)?'ja-JP':/[àâçéèêëîïôùûüÿœæ]/i.test(s)?'fr-FR':'en-US';
+function speak(text,lang){return new Promise((res,rej)=>{
+ if(!window.speechSynthesis)return rej(new Error('speechSynthesis非対応'));
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang||langOf(text);
+ const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')===u.lang);if(v)u.voice=v;
+ const to=setTimeout(()=>rej(new Error('読み上げが終了しません')),20000);
+ u.onend=()=>{clearTimeout(to);res()};u.onerror=e=>{clearTimeout(to);rej(new Error('TTS: '+(e.error||'不明')))};
+ speechSynthesis.speak(u)})}
+function tone(seq){return new Promise(res=>{try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();
+ const t0=actx.currentTime+.02;let tt=t0;
+ seq.forEach(([f,d])=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;o.connect(g);g.connect(actx.destination);
+  g.gain.setValueAtTime(.0001,tt);g.gain.exponentialRampToValueAtTime(.3,tt+.01);g.gain.exponentialRampToValueAtTime(.0001,tt+d);o.start(tt);o.stop(tt+d+.02);tt+=d+.03});
+ setTimeout(res,(tt-t0)*1000+60)}catch(e){res()}})}
+const cue=k=>$('beep').checked?tone(k==='start'?[[784,.08],[784,.08],[1047,.16]]:[[880,.1],[587,.2]]):Promise.resolve();
+let quietNext=false,tapTimer=null,tapN=0;
+function waitTap(text){const ov=$('ov');ov.textContent=text;ov.hidden=false;clearInterval(tapTimer);tapN=0;
+ const go=()=>{if(ov.hidden||++tapN>30){clearInterval(tapTimer);return}
+  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  tone([[523,.12],[523,.12],[523,.12]]).then(()=>speak('タップ待ちです。画面をタップしてください。','ja-JP')).catch(()=>{})};
+ go();tapTimer=setInterval(go,9000)}
+function listen(onI){return new Promise((resolve,reject)=>{
+ if(!SR)return reject({name:'unsupported'});
+ const r=new SR();curRec=r;r.lang='ja-JP';r.interimResults=true;r.maxAlternatives=5;r.continuous=false;let done=false;
+ const fin=(v,err)=>{if(done)return;done=true;clearTimeout(t);try{r.abort()}catch(e){}err?reject(err):resolve(v)};
+ const t=setTimeout(()=>fin(null,{name:'timeout'}),10000);
+ r.onstart=()=>$('state').textContent='🎤 聞き取り準備OK（start）';r.onaudiostart=()=>$('state').textContent='🎤 聞き取り中…話してください';r.onspeechstart=()=>$('state').textContent='🎤 声を検出';
+ r.onresult=e=>{const x=e.results[e.results.length-1];const a=[...x].map(y=>y.transcript);onI&&onI(a[0]);if(x.isFinal)fin(a)};
+ r.onerror=e=>fin(null,{name:e.error,message:e.message});r.onend=()=>fin(null,{name:'no-result'});
+ try{r.start()}catch(e){fin(null,{name:e.name,message:e.message})}})}
+
+const MSG={search:'曲名かユニット名を',list:'番号を言う（違います＝次の5曲）',confirm:'はい／違う',points:'ポイントを'};
+async function step(skip){
+ const my=++tok;$('ov').hidden=true;
+ try{
+  if(!skip){
+   if(ph==='search'){msg(note||MSG.search);await speak(note||'どうぞ','ja-JP');note=''}
+   else if(ph==='list')await readPage(my);
+   else if(ph==='confirm'){msg(pick.t+' ですか？');await speak(pick.t);if(my!==tok)return;await speak('ですか？','ja-JP')}
+   else if(ph==='points'){msg('ポイントを');await speak('ポイント','ja-JP')}
+   if(my!==tok)return}
+  const q=quietNext;quietNext=false;msg(ph==='confirm'?pick.t+'（はい／違う）':MSG[ph]);if(!q)await cue('start');if(my!==tok)return;
+  const al=await listen(t=>{$('heard').textContent='認識中: '+t});
+  if(my!==tok)return;silent=0;$('err').textContent='';$('heard').textContent='認識: '+al.join(' / ');await cue('end');if(my!==tok)return;handle(al)
+ }catch(e){if(my!==tok)return;
+  if(['no-speech','timeout','no-result','aborted'].includes(e.name)&&++silent<=5){$('state').textContent='無音のため再試行 '+silent+'/5';quietNext=true;return step(true)}
+  silent=0;quietNext=false;$('state').textContent='';$('err').textContent=errText(e);waitTap('画面をタップして再開')}}
+async function readPage(my){
+ const a=cands.slice(page*5,page*5+5);$('lst').innerHTML=a.map((s,k)=>`${k+1}番 ${esc(s.t)}`).join('<br>');msg(lname+'（'+cands.length+'曲）');
+ if(page===0)await speak(lname+'、'+cands.length+'曲','ja-JP');
+ for(let k=0;k<a.length;k++){if(my!==tok)return;await speak((k+1)+'番','ja-JP');if(my!==tok)return;await speak(a[k].t)}}
+function handle(al){
+ if(kind(al,['undo'])==='undo')return undo();
+ if(ph==='search'){const sn=setCmd(al);if(sn)return goSet(sn);
+  if(cur().length>=4){note='4曲そろっています、取り消しで直せます';return step()}
+  let r=null;for(const a of al){r=find(a,used());if(r)break}
+  if(!r){note='見つかりません、もう一度';$('err').textContent='認識「'+al[0]+'」は見つかりません';return step()}
+  if(!r.list.length){note='その曲は使い切りました、もう一度';return step()}
+  if(r.list.length===1){pick=r.list[0];ph='confirm'}else{cands=r.list;page=0;lname=r.type==='unit'?r.name:'候補';ph='list';$('lst').innerHTML=''}
+  return step()}
+ if(ph==='confirm'){const x=kind(al,['yes','no']);if(x==='yes')return rec(pick);
+  if(x==='no'){ph='search';note='もう一度';return step()}return step(true)}
+ if(ph==='list'){const x=kind(al,['no','next']);
+  if(x==='no'||x==='next'){if((page+1)*5>=cands.length){ph='search';note='ここまでです、もう一度';$('lst').innerHTML='';return step()}page++;return step()}
+  const n=pickNum(al),s=n&&cands[page*5+n-1];if(s)return rec(s);return step(true)}
+ if(ph==='points'){let n=null;for(const a of al){n=parsePt(a);if(n!=null)break}
+  if(n==null){msg('数字で言ってください');return step(true)}return setPts(n)}}
+function rec(s){cur().push({i:s.i,p:null});save();$('lst').innerHTML='';ph='points';render();step()}
+async function setPts(n){const my=++tok,c=cur();c[c.length-1].p=n;save();render();
+ try{await speak(n+'ポイント','ja-JP')}catch(e){}
+ if(my!==tok)return;if(c.length>=4)return finish();ph='search';note='';step()}
+async function finish(){const my=++tok,no=st.n,x=stat(cur());
+ const all=Object.values(st.sets).filter(isDone).map(s=>stat(s).eff);const best=all.length>1&&all.every(e=>e<=x.eff);
+ let nx=0;for(let k=1;k<=30&&!nx;k++){const m=(no+k-1)%30+1;if((st.sets[m]||[]).length<4)nx=m}
+ if(nx)st.n=nx;save();render();ph='search';note='';
+ try{await speak(`セット${no}、合計${x.pts}ポイント、${Math.floor(x.sec/60)}分${x.sec%60}秒、毎分${Math.round(x.eff)}ポイント${best?'、今のところ最高':''}。`+(nx?`次はセット${nx}`:'30セットそろいました'),'ja-JP')}catch(e){}
+ if(my===tok)step()}
+function halt(){tok++;try{speechSynthesis.cancel()}catch(e){}try{curRec&&curRec.abort()}catch(e){}}
+function setCmd(al){for(const a of al){const s=a.normalize('NFKC').replace(/\s/g,'');if(s.length>9)continue;
+ const m=s.match(/セット([0-9一二三四五六七八九十]+)/)||s.match(/([0-9一二三四五六七八九十]+)セット/);
+ if(m){const n=parsePt(m[1]);if(n>=1&&n<=30)return n}}return null}
+function goSet(n){halt();st.n=n;save();render();$('lst').innerHTML='';const c=cur();
+ ph=c.length&&c[c.length-1].p==null?'points':'search';
+ note=ph==='points'?'':c.length>=4?`セット${n}、4曲そろっています`:`セット${n}、${c.length?c.length+'曲':'どうぞ'}`;step()}
+function undo(){halt();const x=cur().pop();save();render();$('lst').innerHTML='';ph='search';
+ note=x?'取り消しました':'取り消す記録がありません';step()}
+function send(t){if(!started)return;halt();handle([t])}
+function render(){
+ $('hd').textContent=`使用済み ${used().size}/${S.length}曲`;
+ const sel=$('sel');sel.innerHTML=Array.from({length:30},(_,k)=>{const m=k+1,s=st.sets[m]||[];
+  return`<option value="${m}">セット${m}　${isDone(s)?'✓ 毎分'+stat(s).eff.toFixed(0):s.length?s.length+'/4曲':'空'}</option>`}).join('');sel.value=st.n;
+ $('cur').innerHTML=cur().map((x,k)=>`${k+1}. ${esc(S[x.i].t)} … ${x.p==null?'—':x.p+'pt'}`).join('<br>');
+ const rows=Object.entries(st.sets).filter(([k,s])=>isDone(s)).map(([k,s])=>({k:+k,s,...stat(s)})).sort((a,b)=>b.eff-a.eff);
+ $('tbl').innerHTML=rows.length?rows.map((r,j)=>`<details><summary><b>${j+1}位</b>　セット${r.k}　毎分${r.eff.toFixed(1)}pt${j?'（1位の'+Math.round(r.eff/rows[0].eff*100)+'%）':''}</summary><div class="sub">合計 ${r.pts}pt ／ ${fmt(r.sec)}<br>${r.s.map((x,n)=>`${n+1}. ${esc(S[x.i].t)}（${esc(S[x.i].u)}・${fmt(S[x.i].s)}）${x.p}pt`).join('<br>')}</div></details>`).join(''):'まだありません（4曲そろったセットが並びます）'}
+$('ov').onclick=()=>{clearInterval(tapTimer);try{speechSynthesis.cancel()}catch(e){}
+ if(!started){started=true;try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}if(window.speechSynthesis)speechSynthesis.getVoices();return step()}step(true)};
+$('bYes').onclick=()=>send('はい');$('bNo').onclick=()=>send('違う');$('bNext').onclick=()=>send('次');$('bUndo').onclick=()=>send('取り消し');
+$('bSend').onclick=()=>{const v=$('man').value.trim();if(v){$('man').value='';send(v)}};
+$('sel').onchange=()=>goSet(+$('sel').value);$('bPrev').onclick=()=>goSet(Math.max(1,st.n-1));$('bNx').onclick=()=>goSet(Math.min(30,st.n+1));
+$('bCsv').onclick=()=>{const L=['セット,曲名,ユニット,pt,秒'];Object.keys(st.sets).map(Number).sort((a,b)=>a-b).forEach(k=>st.sets[k].forEach(x=>L.push([k,'"'+S[x.i].t.replace(/"/g,'""')+'"',S[x.i].u+(S[x.i].u2?'／'+S[x.i].u2:''),x.p,S[x.i].s].join(','))));
+ $('csv').value=L.join('\n');$('csv').hidden=false};
+$('bClr').onclick=()=>{if(confirm('セット'+st.n+'を空にします。よろしいですか？')){halt();st.sets[st.n]=[];save();ph='search';$('lst').innerHTML='';render();note='セット'+st.n+'を空にしました';step()}};
+$('bReset').onclick=()=>{if(confirm('全部の記録を消します。よろしいですか？')){halt();st={sets:{},n:1};save();ph='search';$('lst').innerHTML='';render();note='';step()}};
+render();
+</script></body></html>
