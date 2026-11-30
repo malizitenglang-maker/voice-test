@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>手動プレイ時間の目安</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mut:#666;--bd:#ccc;--ac:#0a64d8;--ng:#c0261b;--card:#f6f7f9;--or:#ff7a00}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--fg:#eee;--mut:#999;--bd:#444;--ac:#4c9bff;--ng:#ff6b5e;--card:#1b1b1d;--or:#ffa033}}
+*{box-sizing:border-box}
+body{margin:0;padding:12px max(12px,env(safe-area-inset-right)) 40px max(12px,env(safe-area-inset-left));background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,"Hiragino Sans",sans-serif;max-width:760px;margin-inline:auto}
+@media(min-width:768px){body{padding-top:28px}h1{font-size:24px}section{padding:18px 20px}}
+h1{font-size:20px;margin:6px 0}h2{font-size:16px;margin:0 0 8px}
+.note{font-size:13px;color:var(--mut)}
+section{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:12px 0}
+label{display:block;font-size:14px;color:var(--mut);margin:8px 0 2px}
+input[type=text],textarea{width:100%;min-height:46px;font-size:16px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)}
+textarea{font-size:13px;font-family:ui-monospace,monospace}
+button{min-height:46px;padding:0 14px;font-size:16px;border:1px solid var(--ac);background:transparent;color:var(--ac);border-radius:10px;margin:4px 4px 4px 0}
+button.pri{background:var(--ac);color:#fff}
+.seg label{display:inline-block;color:var(--fg);font-size:16px;margin:0 14px 6px 0}
+.two{display:flex;gap:8px}.two>div{flex:1}
+#out{font-size:15px}
+#big{font-family:"Hiragino Kaku Gothic ProN","Hiragino Kaku Gothic Pro","ヒラギノ角ゴ ProN W6","ヒラギノ角ゴシック","Hiragino Sans","Yu Gothic","Meiryo",sans-serif;font-weight:800;color:var(--or);font-size:clamp(28px,8.2vw,52px);line-height:1.35;margin:6px 0 10px;letter-spacing:.01em;word-break:keep-all;overflow-wrap:anywhere}
+#big .nb{display:inline-block}
+#big.pop{animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.7);opacity:.3}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+#confetti{position:fixed;left:0;top:0;pointer-events:none;z-index:50}
+@media(prefers-reduced-motion:reduce){#big.pop{animation:none}}
+.err{color:var(--ng);font-size:15px}
+.kv{font-size:14px;color:var(--mut)}
+details{margin:10px 0}summary{min-height:36px}
+</style></head><body>
+<h1>手動プレイ時間の目安</h1>
+<p class="note">累計イベントポイントを入れると、音ゲーをした時間をざっくり計算します。アイテム曲やオートチケットの分も累計に入っているので、実際のプレイ時間とは一致しない参考値です。</p>
+
+<section><h2>1. 現在の累計イベントポイント</h2>
+<input type="text" id="total" inputmode="numeric" autocomplete="off" placeholder="例: 12345678">
+<button class="pri" id="bCalc">再計算</button>
+</section>
+
+<section id="resBox"><h2>結果</h2><div id="out"></div></section>
+
+<section><h2>2. 基準（1時間あたりの獲得ポイント）</h2>
+<div class="seg"><label><input type="radio" name="mode" value="rec"> 記録ツールのデータ</label><label><input type="radio" name="mode" value="man"> 手入力</label></div>
+<div id="recBox">
+ <div id="recInfo" class="kv"></div>
+ <button id="bLoad">記録ツールから読み込む</button>
+ <details><summary>CSVを貼り付けて読み込む</summary>
+ <textarea id="csv" rows="5" placeholder="記録ツールの「CSVを表示」の内容を貼り付け"></textarea>
+ <button id="bCsv">CSVから読み込む</button></details>
+ <div id="recMsg" class="kv"></div>
+</div>
+<div id="manBox" hidden>
+ <label for="mPts">1セトリあたりの獲得ポイント</label><input type="text" id="mPts" inputmode="numeric" autocomplete="off" placeholder="例: 190000">
+ <label>1セトリあたりの所要時間</label>
+ <div class="two"><div><input type="text" id="mMin" inputmode="numeric" autocomplete="off" placeholder="分"></div><div><input type="text" id="mSec" inputmode="numeric" autocomplete="off" placeholder="秒"></div></div>
+</div>
+<div id="base" class="kv" style="margin-top:8px"></div>
+</section>
+
+<details><summary>バックアップ・復元（JSON）</summary>
+<button id="bExp">書き出す</button><button id="bDl">ファイルで保存</button>
+<textarea id="json" rows="6" placeholder="書き出し結果が出ます。復元するときは、ここにJSONを貼り付けて「復元する」を押します。"></textarea>
+<button id="bImp">復元する</button>
+<label for="file">またはファイルから復元</label><input type="file" id="file" accept=".json,application/json,text/plain">
+<div id="bkMsg" class="kv"></div></details>
+
+<canvas id="confetti" width="0" height="0"></canvas>
+<script id="core">
+const num=v=>{const s=String(v==null?'':v).normalize('NFKC').replace(/[,\s]/g,'');if(s==='')return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN};
+const fmtHMS=sec=>{sec=Math.round(sec);return Math.floor(sec/3600)+'時間'+Math.floor(sec%3600/60)+'分'+sec%60+'秒'};
+const hmsParts=sec=>{sec=Math.round(sec);return[Math.floor(sec/3600),Math.floor(sec%3600/60),sec%60]};
+const fmtMS=sec=>{sec=Math.round(sec);return Math.floor(sec/60)+'分'+sec%60+'秒'};
+const comma=n=>Math.round(n).toLocaleString('ja-JP');
+function baseOf(S){
+ if(S.mode==='man'){const p=num(S.man.pts),m=S.man.min===''?0:num(S.man.min),s=S.man.sec===''?0:num(S.man.sec);
+  if(!(p>0))return{err:'1セトリの獲得ポイントを、0より大きい数で入力してください。'};
+  if(!(m>=0&&s>=0)||!(m*60+s>0))return{err:'1セトリの所要時間を、0より大きい分・秒で入力してください。'};
+  const sec=m*60+s;return{perSet:p,secSet:sec,perHour:p/(sec/3600),src:'手入力'}}
+ const r=S.rec;if(!r)return{err:'記録のデータがありません。「記録ツールから読み込む」か「CSV」で読み込むか、手入力に切り替えてください。'};
+ if(!(r.n>0&&r.pts>0&&r.sec>0))return{err:'読み込んだ記録から1時間あたりのポイントを算出できません（ポイントか時間が0です）。'};
+ return{perSet:r.pts/r.n,secSet:r.sec/r.n,perHour:r.pts/(r.sec/3600),src:'記録 '+r.n+'セットの平均'}}
+function calc(total,b){const sec=total/b.perHour*3600;const sets=total/b.perSet;return{sec,sets}}
+function parseCSV(t){const R=[];let r=[],c='',q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];
+  if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}
+  else if(ch==='"')q=true;else if(ch===','){r.push(c);c=''}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);R.push(r);r=[];c=''}else c+=ch}
+ if(c!==''||r.length){r.push(c);R.push(r)}return R.filter(r=>r.some(x=>x.trim()))}
+function recFromCSV(text){const R=parseCSV(String(text||'').replace(/^\uFEFF/,''));if(R.length<2)return null;
+ const h=R[0].map(x=>x.trim()),ci=h.indexOf('セット'),pi=h.indexOf('pt'),si=h.indexOf('秒');if(ci<0||pi<0||si<0)return null;
+ const g={};for(const r of R.slice(1)){(g[r[ci]]=g[r[ci]]||[]).push([num(r[pi]),num(r[si])])}
+ let n=0,pts=0,sec=0;for(const k in g){const a=g[k];if(a.length===4&&a.every(x=>x[0]>=0&&x[1]>0)){n++;pts+=a.reduce((x,y)=>x+y[0],0);sec+=a.reduce((x,y)=>x+y[1],0)}}
+ return n?{n,pts,sec,t:Date.now()}:null}
+function recFromSummary(j){if(!j||!Array.isArray(j.sets))return null;const a=j.sets.filter(s=>s&&s.pts>=0&&s.sec>0);
+ if(!a.length)return null;return{n:a.length,pts:a.reduce((x,s)=>x+s.pts,0),sec:a.reduce((x,s)=>x+s.sec,0),t:j.t||Date.now()}}
+function cleanState(d){const S={mode:'rec',man:{pts:'',min:'',sec:''},total:'',rec:null};if(!d||typeof d!=='object')return null;
+ if(d.mode==='man')S.mode='man';
+ if(d.man&&typeof d.man==='object')for(const k of['pts','min','sec'])S.man[k]=typeof d.man[k]==='string'||typeof d.man[k]==='number'?String(d.man[k]).slice(0,20):'';
+ if(typeof d.total==='string'||typeof d.total==='number')S.total=String(d.total).slice(0,20);
+ const r=d.rec;if(r&&typeof r==='object'&&r.n>0&&r.pts>=0&&r.sec>0)S.rec={n:+r.n,pts:+r.pts,sec:+r.sec,t:+r.t||0};
+ return S}
+</script>
+
+<script id="ui">
+const $=id=>document.getElementById(id);
+const KEY='playtime1';
+let S={mode:'rec',man:{pts:'',min:'',sec:''},total:'',rec:null};
+try{const d=cleanState(JSON.parse(localStorage.getItem(KEY)||'null'));if(d)S=d}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+let lastOk=false;
+function render(){
+ lastOk=false;
+ document.querySelectorAll('[name=mode]').forEach(r=>r.checked=r.value===S.mode);
+ $('recBox').hidden=S.mode!=='rec';$('manBox').hidden=S.mode!=='man';
+ if(document.activeElement!==$('mPts'))$('mPts').value=S.man.pts;
+ if(document.activeElement!==$('mMin'))$('mMin').value=S.man.min;
+ if(document.activeElement!==$('mSec'))$('mSec').value=S.man.sec;
+ if(document.activeElement!==$('total'))$('total').value=S.total;
+ const r=S.rec;
+ $('recInfo').innerHTML=r?`読み込み済み: ${r.n}セット／合計 ${comma(r.pts)}pt／合計 ${fmtMS(r.sec)}${r.t?'<br>取得: '+new Date(r.t).toLocaleString('ja-JP'):''}`:'まだ読み込んでいません。';
+ const b=baseOf(S);
+ $('base').innerHTML=b.err?`<span class="err">${esc(b.err)}</span>`:`基準（${esc(b.src)}）: 1時間あたり <b>${comma(b.perHour)}pt</b>／1セトリ ${comma(b.perSet)}pt・${fmtMS(b.secSet)}`;
+ const out=$('out'),tv=S.total.trim();
+ if(tv===''){out.innerHTML='<span class="err">累計イベントポイントを入力してください。</span>';return}
+ const t=num(tv);
+ if(!(t>0)){out.innerHTML='<span class="err">累計イベントポイントは、0より大きい数値で入力してください。</span>';return}
+ if(t>1e12){out.innerHTML='<span class="err">数値が大きすぎます。</span>';return}
+ if(b.err){out.innerHTML='<span class="err">基準が未設定のため計算できません。上の基準を確認してください。</span>';return}
+ const c=calc(t,b);
+ lastOk=true;const [H,M,Sx]=hmsParts(c.sec);
+ out.innerHTML=`<div id="big"><span class="nb">${H}時間</span><span class="nb">${M}分</span><span class="nb">${Sx}秒</span><span class="nb">音ゲーをしています！</span></div>
+ <div class="kv">推定セトリ回数（参考）</div><div style="font-size:20px;font-weight:bold">約 ${c.sets.toFixed(1)} 回</div>
+ <div class="kv" style="margin-top:8px">累計 ${comma(t)}pt ÷ 1時間あたり ${comma(b.perHour)}pt${b.perHour?'':''}<br>※手動セトリのペースで換算した参考値です。曲の長さの合計から出しているので、読み込み時間などは含みません。</div>`}
+function chg(){S.man.pts=$('mPts').value;S.man.min=$('mMin').value;S.man.sec=$('mSec').value;S.total=$('total').value;save();render()}
+['mPts','mMin','mSec','total'].forEach(id=>$(id).oninput=chg);
+function pop(){const b=$('big');if(!b)return;b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop')}
+let confRaf=0;
+function confetti(){
+ if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const cv=$('confetti'),dpr=Math.min(window.devicePixelRatio||1,2),W=innerWidth,H=innerHeight;
+ cancelAnimationFrame(confRaf);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
+ const ctx=cv.getContext('2d');if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);
+ const COL=['#ec5a68','#f7e66b','#3d82d8','#f2879a'],K=Math.max(.7,Math.min(1.3,W/900));
+ const bursts=[[.22,.62,0],[.5,.55,220],[.78,.62,440],[.35,.45,900],[.65,.45,1150]];
+ const ps=[];let t0=null,last=0,next=0;
+ const spawn=(bx,by)=>{for(let i=0;i<48;i++){const a=-Math.PI/2+(Math.random()-.5)*Math.PI*1.25,sp=(5+Math.random()*10)*K,rib=Math.random()<.35;
+  ps.push({x:bx*W,y:by*H,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:Math.random()*6.28,vr:(Math.random()-.5)*.4,f:Math.random()*6.28,vf:.12+Math.random()*.25,
+   w:(rib?2.5:6+Math.random()*6)*K,h:(rib?10+Math.random()*8:4+Math.random()*4)*K,c:COL[Math.random()*4|0],life:2800+Math.random()*1800,age:0})}};
+ const frame=ts=>{if(t0===null){t0=ts;last=ts}const el=ts-t0,dt=Math.min(ts-last,50)/16.67;last=ts;
+  while(next<bursts.length&&el>=bursts[next][2]){spawn(bursts[next][0],bursts[next][1]);next++}
+  ctx.clearRect(0,0,W,H);
+  for(let i=ps.length-1;i>=0;i--){const p=ps[i];p.age+=dt*16.67;if(p.age>p.life||p.y>H+30){ps.splice(i,1);continue}
+   p.vx*=Math.pow(.985,dt);p.vy=p.vy*Math.pow(.985,dt)+.22*K*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=p.vr*dt;p.f+=p.vf*dt;
+   const a=Math.min(1,(p.life-p.age)/700);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.r);ctx.scale(1,Math.cos(p.f));
+   ctx.globalAlpha=Math.max(0,a);ctx.fillStyle=p.c;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.restore()}
+  if(ps.length||next<bursts.length)confRaf=requestAnimationFrame(frame);else{ctx.clearRect(0,0,W,H);cv.width=0;cv.height=0}};
+ confRaf=requestAnimationFrame(frame)}
+$('bCalc').onclick=()=>{chg();if(lastOk){pop();confetti()}};
+document.querySelectorAll('[name=mode]').forEach(r=>r.onchange=()=>{S.mode=r.value;save();render()});
+$('bLoad').onclick=()=>{let j=null;try{j=JSON.parse(localStorage.getItem('ev2summary')||'null')}catch(e){}
+ const r=recFromSummary(j);
+ if(!r){$('recMsg').textContent='記録が見つかりません。記録ツール(event-tool.html)を最新版に更新して一度開き、4曲そろったセットがある状態か確認してください。ホーム画面アプリとSafariでは保存先が別になることがあります。その場合は、下のCSVか手入力を使ってください。';return}
+ S.rec=r;save();$('recMsg').textContent='読み込みました。';render()};
+$('bCsv').onclick=()=>{const r=recFromCSV($('csv').value);
+ if(!r){$('recMsg').textContent='CSVを読み取れませんでした。記録ツールの「CSVを表示」の内容を、そのまま貼り付けてください（4曲そろったセットが必要です）。';return}
+ S.rec=r;save();$('recMsg').textContent='CSVから読み込みました。';render()};
+function stateJSON(){return JSON.stringify({app:'play-time',v:1,saved:new Date().toISOString(),data:S},null,1)}
+$('bExp').onclick=()=>{$('json').value=stateJSON();$('json').select();$('bkMsg').textContent='書き出しました。内容をコピーして、メモなどに保存してください。'};
+$('bDl').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([stateJSON()],{type:'application/json'}));a.download='play-time-backup.json';document.body.appendChild(a);a.click();a.remove();$('bkMsg').textContent='ファイルの保存を実行しました。保存できないときは、「書き出す」の内容をコピーしてください。'}catch(e){$('bkMsg').textContent='ファイル保存に失敗しました。「書き出す」の内容をコピーしてください。'}};
+function restore(text){let j;try{j=JSON.parse(text)}catch(e){$('bkMsg').textContent='JSONとして読み取れません。';return}
+ const d=j&&j.app==='play-time'?cleanState(j.data):null;if(!d){$('bkMsg').textContent='このツールのバックアップではありません。';return}
+ if(!confirm('現在の入力を、バックアップの内容で置き換えます。よろしいですか？'))return;
+ S=d;save();render();$('bkMsg').textContent='復元しました。'}
+$('bImp').onclick=()=>restore($('json').value);
+$('file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(restore)};
+render();
+</script></body></html>
